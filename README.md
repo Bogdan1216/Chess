@@ -2,9 +2,9 @@
 
 A chess engine built from scratch as a Java algorithms and object-oriented
 programming project. The application opens a JavaFX welcome window. The engine
-provides immutable domain values, read-only boards, and pseudo-legal move
-generation for all six piece types. Full legal move validation and gameplay
-are not implemented yet.
+provides immutable domain values and boards, pseudo-legal move generation for
+all six piece types, and immutable move execution with alternating turns.
+Full legal move validation and playable UI are not implemented yet.
 
 ## Technology
 
@@ -31,6 +31,8 @@ application and finish the run task. On macOS/Linux use `./gradlew`.
 JUnit Jupiter tests cover domain invariants, value equality, the complete
 starting position, custom board isolation, and pseudo-legal movement, including
 blockers, captures, pawn direction, board edges, and king-capture exclusion.
+Game-state tests cover consecutive moves, ordinary captures, turn changes,
+rejected moves, promotion rejection, and preservation of previous states.
 
 ## Architecture
 
@@ -40,25 +42,33 @@ blockers, captures, pawn direction, board edges, and king-capture exclusion.
   `PieceColor` enums
 - `engine.board`: `Board.initialPosition()` creates a standard board;
   `fromPieces(Map<Position, Piece>)` copies custom placements;
-  `pieceAt(Position)` returns an `Optional<Piece>` (empty for an unoccupied square)
+  `pieceAt(Position)` returns an `Optional<Piece>` (empty for an unoccupied square).
+  `withPieceMoved(Move)` copies storage and relocates a piece; it is a low-level
+  transformation requiring prior rule validation, not the gameplay entry point
 - `ui`: `ChessApplication` handles application launch and window initialization
 - `engine.rules`: `MoveGenerator.generateMoves(Board, Position)` returns an
   immutable list of pseudo-legal moves for the source piece, or an empty list
   for an empty square
-- Planned `game`: game state and turn management
+- `game`: immutable `GameState` holds the board and active player;
+  `GameState.initial()` starts with the standard position and White to move.
+  `MoveExecutor.applyMove(GameState, Move)` validates ownership and pseudo-legality,
+  rejects promotions, and returns a new board and state with the other player active
 
 Coordinates use `a1 = (0, 0)` and `h8 = (7, 7)`, with white on ranks 0 and 1.
 Positions outside 0 through 7 and null piece attributes are rejected. Board
 storage is private, allocated per board, and never exposed; there is no mutation
 API. Returned pieces are immutable. The engine has no JavaFX imports; JavaFX
-imports belong in `ui`. Create planned packages when needed.
+imports belong in `ui`.
 
 Move generation respects piece patterns, boundaries, blockers, and captures,
-excluding captures of the opponent king. It does not execute moves or check king
-safety; king destinations may be attacked. Castling and en passant are excluded.
-Pawn destinations on the final rank are generated without a promotion choice.
-Future move execution must handle promotion explicitly rather than applying
-these as complete ordinary moves; promotion selection is deferred to CHESS-04.
+excluding captures of the opponent king. Execution reuses that generator and
+preserves earlier states, including when a move is rejected. Null inputs throw
+`NullPointerException`; invalid moves throw `IllegalArgumentException`.
+Accepted moves are pseudo-legal: king safety is not checked, so a move can leave
+the active player's king attacked. Check, checkmate, stalemate, draw detection,
+castling, and en passant are not implemented. Pawn destinations on the final rank
+are generated without a promotion choice; execution explicitly rejects them with
+`UnsupportedOperationException`. Promotion selection and execution remain future work.
 
 ## Milestones
 

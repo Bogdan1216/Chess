@@ -1,5 +1,6 @@
 package com.chessengine.engine.board;
 
+import com.chessengine.engine.model.Move;
 import com.chessengine.engine.model.Piece;
 import com.chessengine.engine.model.PieceColor;
 import com.chessengine.engine.model.PieceType;
@@ -46,5 +47,23 @@ public final class Board {
     public Optional<Piece> pieceAt(Position position) {
         Objects.requireNonNull(position, "position must not be null");
         return Optional.ofNullable(squares[position.file()][position.rank()]);
+    }
+
+    /**
+     * Relocates a piece on a copy, replacing any destination occupant.
+     * This is a storage transformation; callers must validate movement, turns,
+     * captures, and promotion before calling it.
+     */
+    public Board withPieceMoved(Move move) {
+        Objects.requireNonNull(move, "move must not be null");
+        Piece piece = pieceAt(move.source())
+                .orElseThrow(() -> new IllegalArgumentException("Source square is empty"));
+        Board result = new Board();
+        for (int file = 0; file < squares.length; file++) {
+            System.arraycopy(squares[file], 0, result.squares[file], 0, squares[file].length);
+        }
+        result.squares[move.source().file()][move.source().rank()] = null;
+        result.squares[move.destination().file()][move.destination().rank()] = piece;
+        return result;
     }
 }

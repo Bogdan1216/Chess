@@ -1,5 +1,6 @@
 package com.chessengine.engine.board;
 
+import com.chessengine.engine.model.Move;
 import com.chessengine.engine.model.Piece;
 import com.chessengine.engine.model.PieceColor;
 import com.chessengine.engine.model.PieceType;
@@ -14,6 +15,14 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BoardTest {
+    @Test
+    void boardTransformationRejectsNullMoveAndEmptySource() {
+        Board board = Board.initialPosition();
+        assertThrows(NullPointerException.class, () -> board.withPieceMoved(null));
+        assertThrows(IllegalArgumentException.class, () -> board.withPieceMoved(
+                new Move(new Position(0, 2), new Position(0, 3))));
+    }
+
     @Test
     void customBoardCopiesPlacementsAndLeavesOtherSquaresEmpty() {
         Position a1 = new Position(0, 0);
