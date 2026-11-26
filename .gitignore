@@ -41,3 +41,14 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Local IDE state and temporary files ###
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/shelf/
+*.log
+*.tmp
+*.swp
+*~
+Thumbs.db
+Desktop.ini
