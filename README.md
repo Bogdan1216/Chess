@@ -83,6 +83,13 @@ All packages are under `com.chessengine`:
   delegating legal moves, execution, and outcomes to the engine. A small local
   `chess.css` stylesheet defines colors and highlights. Engine and game logic
   have no JavaFX dependencies.
+- `ai`: `PositionEvaluator.evaluate(Board)` returns White's material minus
+  Black's material: pawn 100, knight 320, bishop 330, rook 500, queen 900, king 0.
+  Positive favors White; zero means equal material, not an objectively equal
+  position. Evaluation is deterministic, reads each square once, and never
+  changes the board. It ignores the side to move and terminal outcomes.
+  No search or Human vs AI integration is implemented. CHESS-08 must handle
+  checkmate and draw scoring separately before using material evaluation.
 
 `GameState.initial()` starts with White to move and all castling rights. Custom
 `new GameState(board, color)` starts a fresh repetition record with no castling
