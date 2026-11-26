@@ -88,8 +88,21 @@ All packages are under `com.chessengine`:
   Positive favors White; zero means equal material, not an objectively equal
   position. Evaluation is deterministic, reads each square once, and never
   changes the board. It ignores the side to move and terminal outcomes.
-  No search or Human vs AI integration is implemented. CHESS-08 must handle
-  checkmate and draw scoring separately before using material evaluation.
+  `MinimaxSearch.findBestMove(GameState, int depth)` performs plain depth-limited
+  search using legal moves and immutable engine transitions. White maximizes;
+  Black minimizes. Depth includes the candidate root move and must be at least 1.
+  Terminal roots return `Optional.empty()`; null inputs are rejected.
+  Checkmate scores use 100,000 minus plies from the root, positive for White wins
+  and negative for Black wins; draws score zero. Terminal outcomes are checked
+  before the depth cutoff. This prefers earlier wins and later forced losses.
+  Equal scores retain the first move in existing legal iteration order, without
+  sorting or random tie-breaking. Only board moves are explored: claimable draws
+  do not terminate search, and the AI never submits a draw claim. Accepted claims
+  and automatic draws still end search through the existing status evaluator.
+  Search has no pruning, caching, move ordering, concurrency, or time limit;
+  use small depths (tests use 1–3 plies). Cost grows exponentially with depth.
+  Human vs AI UI integration remains unimplemented. CHESS-09 may add Alpha-Beta
+  Pruning while preserving these scoring, draw-policy, and tie-breaking contracts.
 
 `GameState.initial()` starts with White to move and all castling rights. Custom
 `new GameState(board, color)` starts a fresh repetition record with no castling
