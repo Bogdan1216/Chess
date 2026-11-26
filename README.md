@@ -3,7 +3,7 @@
 A Java algorithms and object-oriented programming project building a chess engine
 from scratch. The engine supports ordinary legal moves, castling, en passant,
 explicit promotion choices, checkmate, stalemate, and the draw rules below.
-The JavaFX application supports local Human vs Human play on one computer.
+The JavaFX application supports local Human vs Human and Human vs AI play.
 
 ## Technology
 
@@ -56,6 +56,32 @@ chess glyphs, with ivory white pieces and dark black pieces; rendered snapshots
 were inspected at normal, small, and wide window sizes. Each square also exposes
 its coordinate, occupant, selection, and legal-destination state to accessibility.
 
+## Playing against the AI
+
+Select **Human vs AI**, then choose your color and difficulty. Easy searches
+depth 1, Medium depth 2, and Hard depth 3; these are search depths, not Elo ratings.
+White always starts. Choosing Black starts an AI move automatically, while the
+board stays White-at-bottom. Changing mode, color, or difficulty starts a fresh
+game. New Game keeps those settings and starts the AI again if it controls White.
+
+During AI turns the board rejects human moves and displays a thinking message.
+New Game and settings remain available. Search errors preserve the position,
+display a recovery message, and log the session, side, depth, and exception.
+There are no automatic retries or fallback moves; start a new game to recover.
+The AI plays board moves and never submits optional draw claims.
+
+`AiMoveCoordinator` owns one background worker with one queued request at most.
+It searches an immutable snapshot using the existing Alpha-Beta API. Completion
+is dispatched through `Platform.runLater`; the controller accepts a result only
+when its request, session, and snapshot still match, then revalidates the move
+through `MoveExecutor`. Reset and shutdown invalidate old results independently
+of interruption. The application shuts down the executor on close.
+
+Cancellation is best effort: the existing search does not check interruption.
+An old calculation can therefore delay the next queued search, although it cannot
+change a new game or block the JavaFX thread. The worker is a daemon so unfinished
+search cannot keep the application process alive after the window closes.
+
 ## Architecture and API
 
 All packages are under `com.chessengine`:
@@ -88,8 +114,36 @@ All packages are under `com.chessengine`:
   Positive favors White; zero means equal material, not an objectively equal
   position. Evaluation is deterministic, reads each square once, and never
   changes the board. It ignores the side to move and terminal outcomes.
-  No search or Human vs AI integration is implemented. CHESS-08 must handle
-  checkmate and draw scoring separately before using material evaluation.
+  `MinimaxSearch.findBestMove(GameState, int depth)` performs plain depth-limited
+  search using legal moves and immutable engine transitions. White maximizes;
+  Black minimizes. Depth includes the candidate root move and must be at least 1.
+  Terminal roots return `Optional.empty()`; null inputs are rejected.
+  Checkmate scores use 100,000 minus plies from the root, positive for White wins
+  and negative for Black wins; draws score zero. Terminal outcomes are checked
+  before the depth cutoff. This prefers earlier wins and later forced losses.
+  Equal scores retain the first move in existing legal iteration order, without
+  sorting or random tie-breaking. Only board moves are explored: claimable draws
+  do not terminate search, and the AI never submits a draw claim. Accepted claims
+  and automatic draws still end search through the existing status evaluator.
+  `search(state, depth)` retains plain Minimax as the reference;
+  `searchWithAlphaBeta(state, depth)` enables Alpha-Beta cutoffs when alpha reaches
+  beta. Both return an immutable `SearchResult` containing the best move, exact
+  root score, and evaluated-leaf count. Terminal roots count as one evaluated leaf;
+  other leaves are non-terminal positions at the depth cutoff. Pruned branches
+  are not counted. Counts exclude internal rule-validation and status work.
+  Statistics belong to the returned result and never accumulate across searches.
+  The two modes share traversal and scoring; plain mode disables cutoffs. Full
+  root bounds and strict improvement preserve the first tied move even when a
+  later child's returned value is only a cutoff bound, not its exact score.
+  A deterministic test position (White: king a1, pawn a2; Black: king h8, pawn h7;
+  White to move) at depth 3 evaluates 92 leaves with Minimax and 26 with Alpha-Beta,
+  with the same best move and score. This measures pruning, not a fixed speedup.
+  Search itself has no caching, move ordering, concurrency, or time limit; use
+  small depths
+  (tests use 1–3 plies plus one three-piece depth-four mate fixture). Worst-case
+  cost still grows exponentially with depth, and
+  pruning effectiveness depends on position and move order. The UI uses the
+  Alpha-Beta API without changing scoring, tie-breaking, or draw policy.
 
 `GameState.initial()` starts with White to move and all castling rights. Custom
 `new GameState(board, color)` starts a fresh repetition record with no castling
@@ -189,8 +243,70 @@ claims, and New Game after a terminal result. The existing conservative
 dead-position detector and engine-only announced-move claims remain documented
 limitations; neither was expanded during verification.
 
+### CHESS-10 verification
+
+Windows `clean build` and `test` passed with 267 JUnit cases, including 21 new
+AI integration cases. Tests cover both sides and modes, depths, turn ownership,
+terminal roots and AI checkmate, failure recovery, duplicate completion, resets,
+and shutdown. Controllable executors and latches verify stale results even when
+a running search ignores interruption; no sleep-based synchronization is used.
+The production coordinator is also exercised with real Alpha-Beta search.
+
+The Windows `run` task launched successfully and completed successfully after
+closing the window. Accessibility inspection exposed mode/color/difficulty
+controls, a Black-to-move position, and the AI thinking message. Desktop capture
+failed with `FrameArrived timed out` and then `window capture timed out` on retry.
+Consequently this is not a completed manual GUI pass: visual layout, mouse
+interaction, responsiveness under search, resets during search, and the full
+Human vs Human/AI gameplay checklist still require human verification. Earlier
+rendered-control checks above predate this integration.
+
+### CHESS-11 release review
+
+**NOT READY FOR RELEASE:** critical manual gameplay and responsiveness checks
+remain unverified. Automated checks passed; they do not replace desktop sign-off.
+
+- Windows `clean build --warning-mode all` and `test` passed: **274 tests**,
+  zero failures, errors, or skipped cases. Seven added cases exercise six plies
+  with real Alpha-Beta for both human colors at every difficulty, and shutdown
+  during a deliberately non-interruptible search. Existing evaluation, mate
+  distance, draw, special-move, immutability, and stale-result tests were reused.
+- Measured again from test output: with White king a1/pawn a2 and Black king
+  h8/pawn h7 at depth 3, plain Minimax evaluates **92 leaves**, Alpha-Beta **26**.
+  Both return the same score and move. The counts are also 92/26 for Black to
+  move; comparison tests verify agreement and deterministic tie-breaking.
+- Review found no confirmed production defect requiring a change. No production
+  code or dependencies were modified. Search remains independent of JavaFX;
+  immutable snapshots cross the worker boundary and accepted results go through
+  engine validation on the owner thread. Cancellation remains best effort as
+  documented above.
+- `run --warning-mode all` launched the Chess window. Accessibility confirmed
+  the initial Human vs Human position and keyboard selection of Human vs AI
+  with White to move. Screenshot capture timed out twice; attempting a square
+  click failed with `coordinate input geometry is unavailable`. This is a
+  partial desktop check, not a successful manual gameplay pass. Window closure
+  succeeded and the run task exited successfully; closure during active search
+  was not verified through the desktop.
+- Release blockers: manually complete moves in both modes and human colors,
+  all difficulties, responsiveness and rejected board input during search,
+  New Game/settings changes during search with no stale moves, special moves,
+  checkmate/draw messages, New Game after termination, and close during active
+  AI computation. Automated concurrency evidence covers the underlying lifecycle
+  but does not establish these desktop interactions.
+- Build warning: the JavaFX run task uses `Task.extensions` during execution,
+  deprecated for Gradle 10. The current wrapper succeeds; this is a future build
+  compatibility concern, not a test failure. Git also reports normal LF-to-CRLF
+  conversion for the edited test source.
+
+Known scope limits remain material-only evaluation, no search time limit or
+cooperative interruption, conservative dead-position detection, AI declining
+optional draw claims, and announced-move claims available only through the API.
+Leave the branch for human review; no push or merge is part of this task.
+
 ## Milestones
 
 - **V1:** Human vs Human chess with a playable JavaFX board and interaction.
   Core gameplay, the documented draw rules, and the local click-to-move UI are implemented.
 - **V2:** Human vs AI using Minimax and Alpha-Beta Pruning.
+  Mode, human color, depth selection, background search, and stale-result protection
+  are implemented. Evaluation remains material-only.
