@@ -2,9 +2,9 @@
 
 A chess engine built from scratch as a Java algorithms and object-oriented
 programming project. The application opens a JavaFX welcome window. The engine
-provides immutable domain values and boards, pseudo-legal move generation for
-all six piece types, and immutable move execution with alternating turns.
-Full legal move validation and playable UI are not implemented yet.
+provides immutable domain values and boards, king-safe move filtering, immutable
+move execution with alternating turns, and check/checkmate/stalemate detection.
+Special moves and a playable UI are not implemented yet.
 
 ## Technology
 
@@ -33,6 +33,8 @@ starting position, custom board isolation, and pseudo-legal movement, including
 blockers, captures, pawn direction, board edges, and king-capture exclusion.
 Game-state tests cover consecutive moves, ordinary captures, turn changes,
 rejected moves, promotion rejection, and preservation of previous states.
+Attack and legal-move tests cover defended squares, pins, check escapes, double
+check, Fool's Mate, stalemate, and rejection of moves after game termination.
 
 ## Architecture
 
@@ -48,11 +50,17 @@ rejected moves, promotion rejection, and preservation of previous states.
 - `ui`: `ChessApplication` handles application launch and window initialization
 - `engine.rules`: `MoveGenerator.generateMoves(Board, Position)` returns an
   immutable list of pseudo-legal moves for the source piece, or an empty list
-  for an empty square
+  for an empty square. `AttackDetector` detects attacks and check using the same
+  movement traversal, with distinct pawn attack and occupied-square semantics.
+  `LegalMoveGenerator.generateMoves(Board, PieceColor)` simulates candidates on
+  copied boards and returns an immutable list filtered for king safety
 - `game`: immutable `GameState` holds the board and active player;
   `GameState.initial()` starts with the standard position and White to move.
-  `MoveExecutor.applyMove(GameState, Move)` validates ownership and pseudo-legality,
-  rejects promotions, and returns a new board and state with the other player active
+  `MoveExecutor.applyMove(GameState, Move)` validates ownership and king safety,
+  rejects finished games and promotions, and returns a new board and state with
+  the other player active. `GameStatusEvaluator.evaluate(GameState)` reports
+  `IN_PROGRESS`, `CHECK`, `CHECKMATE`, or `STALEMATE`; `winner(GameState)` returns
+  the opposing player only for checkmate. Stalemate is a draw (`GameStatus.isDraw()`)
 
 Coordinates use `a1 = (0, 0)` and `h8 = (7, 7)`, with white on ranks 0 and 1.
 Positions outside 0 through 7 and null piece attributes are rejected. Board
@@ -61,14 +69,22 @@ API. Returned pieces are immutable. The engine has no JavaFX imports; JavaFX
 imports belong in `ui`.
 
 Move generation respects piece patterns, boundaries, blockers, and captures,
-excluding captures of the opponent king. Execution reuses that generator and
-preserves earlier states, including when a move is rejected. Null inputs throw
-`NullPointerException`; invalid moves throw `IllegalArgumentException`.
-Accepted moves are pseudo-legal: king safety is not checked, so a move can leave
-the active player's king attacked. Check, checkmate, stalemate, draw detection,
-castling, and en passant are not implemented. Pawn destinations on the final rank
-are generated without a promotion choice; execution explicitly rejects them with
-`UnsupportedOperationException`. Promotion selection and execution remain future work.
+excluding captures of the opponent king. Execution reuses movement and king-safety
+filtering and preserves earlier states, including when a move is rejected. Null
+inputs throw `NullPointerException`; invalid moves and malformed gameplay boards
+(missing or duplicate kings) throw `IllegalArgumentException`. Finished games
+reject execution with `IllegalStateException`. Check detection requires exactly
+one king of the queried color; legal filtering and gameplay require one of each.
+Board construction and pseudo-legal generation still support partial test positions.
+
+Complete legal move generation depends on CHESS-04C: castling, en passant, and
+promotion remain unsupported. Final-rank pawn candidates are retained during
+king-safety filtering so an available promotion escape is not falsely called mate
+or stalemate. They are not executable moves: execution explicitly rejects promotion
+with `UnsupportedOperationException`. A promotion-only position can therefore be
+in progress while having no executable move yet. Status evaluation otherwise uses
+the supported move set, so missing special moves can affect terminal-status results.
+Repetition, fifty-move, and insufficient-material draws are not implemented.
 
 ## Milestones
 

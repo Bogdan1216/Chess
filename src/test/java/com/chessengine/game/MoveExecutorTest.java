@@ -58,6 +58,7 @@ class MoveExecutorTest {
         GameState state = new GameState(Board.fromPieces(Map.of(
                 square("a1"), new Piece(ROOK, activePlayer),
                 square("a4"), new Piece(BISHOP, opponent),
+                square("h1"), new Piece(KING, activePlayer),
                 square("h8"), new Piece(KING, opponent))), activePlayer);
         Map<Position, Piece> before = snapshot(state.board());
 
@@ -66,7 +67,7 @@ class MoveExecutorTest {
         assertTrue(result.board().pieceAt(square("a1")).isEmpty());
         assertPiece(result, "a4", ROOK, activePlayer);
         assertPiece(result, "h8", KING, opponent);
-        assertEquals(2, snapshot(result.board()).size());
+        assertEquals(3, snapshot(result.board()).size());
         assertEquals(opponent, result.activePlayer());
         assertEquals(before, snapshot(state.board()));
         assertEquals(activePlayer, state.activePlayer());
@@ -107,6 +108,7 @@ class MoveExecutorTest {
     void rejectsKingCaptureWithoutChangingState() {
         GameState state = new GameState(Board.fromPieces(Map.of(
                 square("a1"), new Piece(ROOK, WHITE),
+                square("h1"), new Piece(KING, WHITE),
                 square("a8"), new Piece(KING, BLACK))), WHITE);
         assertRejected(state, move("a1", "a8"), IllegalArgumentException.class, "Move is not pseudo-legal");
     }
@@ -116,6 +118,8 @@ class MoveExecutorTest {
     void rejectsBothForwardAndCapturePromotions(PieceColor color, String source, String destination) {
         PieceColor opponent = color == WHITE ? BLACK : WHITE;
         Map<Position, Piece> pieces = new HashMap<>();
+        pieces.put(square("e1"), new Piece(KING, WHITE));
+        pieces.put(square("e8"), new Piece(KING, BLACK));
         pieces.put(square(source), new Piece(PAWN, color));
         if (square(source).file() != square(destination).file()) {
             pieces.put(square(destination), new Piece(ROOK, opponent));
@@ -132,14 +136,14 @@ class MoveExecutorTest {
     }
 
     @Test
-    void acceptsPseudoLegalMoveEvenWhenKingIsExposed() {
+    void rejectsPseudoLegalMoveWhenKingIsExposed() {
         GameState state = new GameState(Board.fromPieces(Map.of(
                 square("e1"), new Piece(KING, WHITE),
                 square("e2"), new Piece(ROOK, WHITE),
-                square("e8"), new Piece(ROOK, BLACK))), WHITE);
-        GameState result = executor.applyMove(state, move("e2", "d2"));
-        assertPiece(result, "d2", ROOK, WHITE);
-        assertEquals(BLACK, result.activePlayer());
+                square("e8"), new Piece(ROOK, BLACK),
+                square("a8"), new Piece(KING, BLACK))), WHITE);
+        assertRejected(state, move("e2", "d2"), IllegalArgumentException.class,
+                "Move leaves the king in check");
     }
 
     private <T extends Throwable> void assertRejected(GameState state, Move move,

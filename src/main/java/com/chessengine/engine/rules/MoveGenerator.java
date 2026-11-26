@@ -24,6 +24,16 @@ public final class MoveGenerator {
      * applying those moves will require promotion handling in a later task.
      */
     public List<Move> generateMoves(Board board, Position source) {
+        return generateMoves(board, source, false);
+    }
+
+    // Attacks include defended friendly pieces and kings, and pawn diagonals only.
+    boolean attacksSquare(Board board, Position source, Position target) {
+        return generateMoves(board, source, true).stream()
+                .anyMatch(move -> move.destination().equals(target));
+    }
+
+    private List<Move> generateMoves(Board board, Position source, boolean attacks) {
         Objects.requireNonNull(board, "board must not be null");
         Objects.requireNonNull(source, "source must not be null");
         Piece piece = board.pieceAt(source).orElse(null);
@@ -33,31 +43,31 @@ public final class MoveGenerator {
 
         List<Move> moves = new ArrayList<>();
         switch (piece.type()) {
-            case ROOK -> addSlidingMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves);
-            case BISHOP -> addSlidingMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves);
+            case ROOK -> addSlidingMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves, attacks);
+            case BISHOP -> addSlidingMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves, attacks);
             case QUEEN -> {
-                addSlidingMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves);
-                addSlidingMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves);
+                addSlidingMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves, attacks);
+                addSlidingMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves, attacks);
             }
-            case KNIGHT -> addStepMoves(board, source, piece, KNIGHT_OFFSETS, moves);
+            case KNIGHT -> addStepMoves(board, source, piece, KNIGHT_OFFSETS, moves, attacks);
             case KING -> {
-                addStepMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves);
-                addStepMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves);
+                addStepMoves(board, source, piece, STRAIGHT_DIRECTIONS, moves, attacks);
+                addStepMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves, attacks);
             }
-            case PAWN -> addPawnMoves(board, source, piece, moves);
+            case PAWN -> addPawnMoves(board, source, piece, moves, attacks);
         }
         return List.copyOf(moves);
     }
 
     private void addSlidingMoves(Board board, Position source, Piece piece,
-                                 int[][] directions, List<Move> moves) {
+                                 int[][] directions, List<Move> moves, boolean attacks) {
         for (int[] direction : directions) {
             int file = source.file() + direction[0];
             int rank = source.rank() + direction[1];
             while (isOnBoard(file, rank)) {
                 Position destination = new Position(file, rank);
                 Piece occupant = board.pieceAt(destination).orElse(null);
-                if (occupant == null || canCapture(piece, occupant)) {
+                if (attacks || occupant == null || canCapture(piece, occupant)) {
                     moves.add(new Move(source, destination));
                 }
                 if (occupant != null) {
@@ -70,21 +80,21 @@ public final class MoveGenerator {
     }
 
     private void addStepMoves(Board board, Position source, Piece piece,
-                              int[][] offsets, List<Move> moves) {
+                              int[][] offsets, List<Move> moves, boolean attacks) {
         for (int[] offset : offsets) {
             int file = source.file() + offset[0];
             int rank = source.rank() + offset[1];
             if (isOnBoard(file, rank)) {
                 Position destination = new Position(file, rank);
                 Piece occupant = board.pieceAt(destination).orElse(null);
-                if (occupant == null || canCapture(piece, occupant)) {
+                if (attacks || occupant == null || canCapture(piece, occupant)) {
                     moves.add(new Move(source, destination));
                 }
             }
         }
     }
 
-    private void addPawnMoves(Board board, Position source, Piece piece, List<Move> moves) {
+    private void addPawnMoves(Board board, Position source, Piece piece, List<Move> moves, boolean attacks) {
         int direction = piece.color() == PieceColor.WHITE ? 1 : -1;
         int startingRank = piece.color() == PieceColor.WHITE ? 1 : 6;
         int nextRank = source.rank() + direction;
@@ -93,7 +103,7 @@ public final class MoveGenerator {
         }
 
         Position ahead = new Position(source.file(), nextRank);
-        if (board.pieceAt(ahead).isEmpty()) {
+        if (!attacks && board.pieceAt(ahead).isEmpty()) {
             moves.add(new Move(source, ahead));
             if (source.rank() == startingRank) {
                 Position twoAhead = new Position(source.file(), nextRank + direction);
@@ -108,7 +118,7 @@ public final class MoveGenerator {
             if (isOnBoard(file, nextRank)) {
                 Position destination = new Position(file, nextRank);
                 Piece occupant = board.pieceAt(destination).orElse(null);
-                if (occupant != null && canCapture(piece, occupant)) {
+                if (attacks || occupant != null && canCapture(piece, occupant)) {
                     moves.add(new Move(source, destination));
                 }
             }
