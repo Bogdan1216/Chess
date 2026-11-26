@@ -1,22 +1,21 @@
 # Chess
 
-A chess engine built from scratch as a Java algorithms and object-oriented
-programming project. The application opens a JavaFX welcome window. The engine
-provides immutable domain values and boards, king-safe move filtering, immutable
-move execution with alternating turns, and check/checkmate/stalemate detection.
-Special moves and a playable UI are not implemented yet.
+A Java algorithms and object-oriented programming project building a chess engine
+from scratch. The engine supports ordinary legal moves, castling, en passant,
+explicit promotion choices, checkmate, stalemate, and the draw rules below.
+The JavaFX application currently opens only a welcome window.
 
 ## Technology
 
-- Java 21 (Gradle toolchain)
-- JavaFX 21.0.11, using only the controls module
+- Java 21 toolchain
+- JavaFX 21.0.11 (controls module)
 - Gradle Wrapper with Groovy build scripts
 - JUnit Jupiter 5.13.4
 
 ## Build, test, and run
 
-Install JDK 21 and set `JAVA_HOME` to its installation directory. From the
-project root in PowerShell:
+Install JDK 21 and set `JAVA_HOME` to its installation directory. From the project
+root in PowerShell:
 
 ```powershell
 .\gradlew.bat clean build
@@ -24,70 +23,94 @@ project root in PowerShell:
 .\gradlew.bat run
 ```
 
-The first invocation requires internet access to download Gradle and dependencies.
-Running requires a graphical desktop. Close the Chess window to exit the
-application and finish the run task. On macOS/Linux use `./gradlew`.
+The first invocation requires internet access for Gradle and dependencies. Running
+requires a graphical desktop; close the Chess window to finish the run task.
+On macOS/Linux use `./gradlew`.
 
-JUnit Jupiter tests cover domain invariants, value equality, the complete
-starting position, custom board isolation, and pseudo-legal movement, including
-blockers, captures, pawn direction, board edges, and king-capture exclusion.
-Game-state tests cover consecutive moves, ordinary captures, turn changes,
-rejected moves, promotion rejection, and preservation of previous states.
-Attack and legal-move tests cover defended squares, pins, check escapes, double
-check, Fool's Mate, stalemate, and rejection of moves after game termination.
+Tests cover domain invariants, initial placement, movement and attacks, pins,
+king safety, Fool's Mate, stalemate, special moves, draw thresholds and claims,
+repetition identity, and preservation of earlier states.
 
-## Architecture
+## Architecture and API
 
-`com.chessengine` is the base package:
+All packages are under `com.chessengine`:
 
-- `engine.model`: immutable `Piece`, `Position`, and `Move` records, `PieceType` and
-  `PieceColor` enums
-- `engine.board`: `Board.initialPosition()` creates a standard board;
-  `fromPieces(Map<Position, Piece>)` copies custom placements;
-  `pieceAt(Position)` returns an `Optional<Piece>` (empty for an unoccupied square).
-  `withPieceMoved(Move)` copies storage and relocates a piece; it is a low-level
-  transformation requiring prior rule validation, not the gameplay entry point
-- `ui`: `ChessApplication` handles application launch and window initialization
-- `engine.rules`: `MoveGenerator.generateMoves(Board, Position)` returns an
-  immutable list of pseudo-legal moves for the source piece, or an empty list
-  for an empty square. `AttackDetector` detects attacks and check using the same
-  movement traversal, with distinct pawn attack and occupied-square semantics.
-  `LegalMoveGenerator.generateMoves(Board, PieceColor)` simulates candidates on
-  copied boards and returns an immutable list filtered for king safety
-- `game`: immutable `GameState` holds the board and active player;
-  `GameState.initial()` starts with the standard position and White to move.
-  `MoveExecutor.applyMove(GameState, Move)` validates ownership and king safety,
-  rejects finished games and promotions, and returns a new board and state with
-  the other player active. `GameStatusEvaluator.evaluate(GameState)` reports
-  `IN_PROGRESS`, `CHECK`, `CHECKMATE`, or `STALEMATE`; `winner(GameState)` returns
-  the opposing player only for checkmate. Stalemate is a draw (`GameStatus.isDraw()`)
+- `engine.model`: immutable `Piece`, `Position`, `Move`, and `CastlingRights` values.
+  Coordinates use `a1 = (0, 0)` and `h8 = (7, 7)`.
+- `engine.board`: `Board` encapsulates storage. `initialPosition()` and
+  `fromPieces(Map<Position, Piece>)` create boards; `pieceAt(Position)` returns an
+  `Optional<Piece>`. Copying transformations are low-level operations requiring
+  prior movement validation.
+- `engine.rules`: `MoveGenerator` produces pseudo-legal movement candidates and
+  four promotion choices. `AttackDetector` shares its traversal with distinct
+  pawn attack and occupied-square semantics. `LegalMoveGenerator` adds eligible
+  castling/en passant and filters candidates for king safety. `MoveSimulation`
+  applies candidate board changes, including special moves, without game history
+  or terminal-game checks; it is not a public gameplay entry point.
+- `game`: immutable `GameState` holds the board, active player, castling rights,
+  temporary en passant target, halfmove clock, position occurrence counts, and
+  an accepted draw claim, if any. `MoveExecutor` validates gameplay moves and
+  creates new states. `GameStatusEvaluator` derives status and winner.
+  `DrawClaimService` validates and accepts claims.
+- `ui`: JavaFX bootstrap. Engine and game logic have no JavaFX dependencies.
 
-Coordinates use `a1 = (0, 0)` and `h8 = (7, 7)`, with white on ranks 0 and 1.
-Positions outside 0 through 7 and null piece attributes are rejected. Board
-storage is private, allocated per board, and never exposed; there is no mutation
-API. Returned pieces are immutable. The engine has no JavaFX imports; JavaFX
-imports belong in `ui`.
+`GameState.initial()` starts with White to move and all castling rights. Custom
+`new GameState(board, color)` starts a fresh repetition record with no castling
+rights or en passant target. The five-argument constructor accepts explicit
+`CastlingRights`, `Optional<Position>` en passant target, and halfmove clock for
+custom positions; board placement alone cannot recover historical rights.
+The en passant metadata must be consistent with an opposing two-square advance.
 
-Move generation respects piece patterns, boundaries, blockers, and captures,
-excluding captures of the opponent king. Execution reuses movement and king-safety
-filtering and preserves earlier states, including when a move is rejected. Null
-inputs throw `NullPointerException`; invalid moves and malformed gameplay boards
-(missing or duplicate kings) throw `IllegalArgumentException`. Finished games
-reject execution with `IllegalStateException`. Check detection requires exactly
-one king of the queried color; legal filtering and gameplay require one of each.
-Board construction and pseudo-legal generation still support partial test positions.
+For a current game, use all state metadata when querying legal moves:
 
-Complete legal move generation depends on CHESS-04C: castling, en passant, and
-promotion remain unsupported. Final-rank pawn candidates are retained during
-king-safety filtering so an available promotion escape is not falsely called mate
-or stalemate. They are not executable moves: execution explicitly rejects promotion
-with `UnsupportedOperationException`. A promotion-only position can therefore be
-in progress while having no executable move yet. Status evaluation otherwise uses
-the supported move set, so missing special moves can affect terminal-status results.
-Repetition, fifty-move, and insufficient-material draws are not implemented.
+```java
+var moves = new LegalMoveGenerator().generateMoves(
+        state.board(), state.activePlayer(), state.castlingRights(), state.enPassantTarget());
+var next = new MoveExecutor().applyMove(state, move);
+```
+
+The board/color-only legal query assumes no historical special-move rights.
+Promotion requires `new Move(source, destination, PieceType.QUEEN)` (or `ROOK`,
+`BISHOP`, `KNIGHT`); a missing choice or metadata on an ordinary move is rejected.
+All transitions preserve previous boards, metadata, and repetition counts.
+Legal filtering and gameplay require exactly one king of each color. Null inputs
+and invalid moves fail explicitly. Terminal games reject further moves.
+
+## Outcomes and draw claims
+
+`GameStatusEvaluator.evaluate(state)` distinguishes `IN_PROGRESS`, `CHECK`,
+`CHECKMATE`, `STALEMATE`, and terminal draw reasons: dead position, fivefold
+repetition, seventy-five moves, and accepted fifty-move/threefold claims.
+`GameStatus.isFinished()` and `isDraw()` identify terminal results;
+`winner(state)` is present only for checkmate.
+
+- Fifty moves (100 halfmoves without a pawn move or capture) and threefold
+  repetition are claimable, not automatic. `availableDrawClaims(state)` exposes
+  current claims. `new DrawClaimService().claimDraw(state, reason)` returns a
+  terminal state without changing the board or active player.
+- Claims based on an announced legal move use `availableAfter(state, intendedMove)`
+  and `claimDraw(state, reason, intendedMove)` on `DrawClaimService`. The announced
+  move is checked on an independent candidate state and is not played when the
+  claim is accepted. An invalid claim throws without changing the state.
+- Fivefold repetition and 150 halfmoves automatically draw. Checkmate takes
+  precedence if the final move reaches the seventy-five-move threshold.
+- Repetition keys include piece placement, turn, castling rights, and en passant
+  only when a legal capture exists (including king-safety restrictions).
+  Immutable occurrence counts replace a full move history; custom states start
+  at one occurrence and do not infer earlier play.
+
+Rule reference: [FIDE Laws of Chess, Articles 3, 5, and 9](https://handbook.fide.com/chapter/e012023).
+
+Dead-position detection is deliberately conservative: king vs king, one bishop
+or knight vs king, and kings plus bishops all on the same square color.
+Other dead positions, including arbitrary locked pawn structures or fortresses,
+are not detected. Two knights and opposite-colored minor pieces are not broadly
+classified as draws. This is not a claim of exhaustive dead-position detection.
+Tournament procedures involving clocks, arbiters, touch-move, draw offers, and
+penalties for invalid claims are outside this engine API.
 
 ## Milestones
 
-- **V1:** Complete Human vs Human chess, including board, pieces, legal moves,
-  rules, turn management, and a playable desktop interface.
+- **V1:** Human vs Human chess with a playable JavaFX board and interaction.
+  Core gameplay and the documented draw rules are implemented; the UI is pending.
 - **V2:** Human vs AI using Minimax and Alpha-Beta Pruning.

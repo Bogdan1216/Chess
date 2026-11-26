@@ -115,7 +115,7 @@ class MoveExecutorTest {
 
     @ParameterizedTest
     @CsvSource({"WHITE,a7,a8", "WHITE,a7,b8", "BLACK,h2,h1", "BLACK,h2,g1"})
-    void rejectsBothForwardAndCapturePromotions(PieceColor color, String source, String destination) {
+    void rejectsMissingChoiceForForwardAndCapturePromotions(PieceColor color, String source, String destination) {
         PieceColor opponent = color == WHITE ? BLACK : WHITE;
         Map<Position, Piece> pieces = new HashMap<>();
         pieces.put(square("e1"), new Piece(KING, WHITE));
@@ -125,8 +125,8 @@ class MoveExecutorTest {
             pieces.put(square(destination), new Piece(ROOK, opponent));
         }
         GameState state = new GameState(Board.fromPieces(pieces), color);
-        assertRejected(state, move(source, destination), UnsupportedOperationException.class,
-                "Pawn promotion is not supported yet");
+        assertRejected(state, move(source, destination), IllegalArgumentException.class,
+                "Promotion choice is required");
     }
 
     @Test

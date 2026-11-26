@@ -19,10 +19,7 @@ public final class MoveGenerator {
             {1, 2}, {1, -2}, {-1, 2}, {-1, -2}, {2, 1}, {2, -1}, {-2, 1}, {-2, -1}
     };
 
-    /**
-     * Returns an immutable list. Final-rank pawn destinations are included, but
-     * applying those moves will require promotion handling in a later task.
-     */
+    /** Returns immutable candidates, including four choices for each promotion destination. */
     public List<Move> generateMoves(Board board, Position source) {
         return generateMoves(board, source, false);
     }
@@ -55,6 +52,20 @@ public final class MoveGenerator {
                 addStepMoves(board, source, piece, DIAGONAL_DIRECTIONS, moves, attacks);
             }
             case PAWN -> addPawnMoves(board, source, piece, moves, attacks);
+        }
+        if (!attacks && piece.type() == PieceType.PAWN) {
+            List<Move> promotions = new ArrayList<>();
+            for (Move move : moves) {
+                if (move.destination().rank() == 0 || move.destination().rank() == 7) {
+                    for (PieceType type : List.of(PieceType.QUEEN, PieceType.ROOK,
+                            PieceType.BISHOP, PieceType.KNIGHT)) {
+                        promotions.add(new Move(source, move.destination(), type));
+                    }
+                } else {
+                    promotions.add(move);
+                }
+            }
+            return List.copyOf(promotions);
         }
         return List.copyOf(moves);
     }

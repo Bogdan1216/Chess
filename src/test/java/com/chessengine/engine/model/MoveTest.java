@@ -6,6 +6,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MoveTest {
     @Test
+    void promotionIsPartOfValueEqualityAndOnlyFourTypesAreAccepted() {
+        Position from = new Position(0, 6);
+        Position to = new Position(0, 7);
+        assertNotEquals(new Move(from, to, PieceType.QUEEN), new Move(from, to, PieceType.KNIGHT));
+        assertNotEquals(new Move(from, to), new Move(from, to, PieceType.QUEEN));
+        assertEquals(new Move(from, to, PieceType.QUEEN), new Move(from, to, PieceType.QUEEN));
+        assertThrows(IllegalArgumentException.class, () -> new Move(from, to, PieceType.KING));
+        assertThrows(IllegalArgumentException.class, () -> new Move(from, to, PieceType.PAWN));
+        assertThrows(NullPointerException.class, () -> new Move(from, to, (PieceType) null));
+        assertThrows(NullPointerException.class, () -> new Move(from, to, (java.util.Optional<PieceType>) null));
+    }
+
+    @Test
     void rejectsMissingOrIdenticalPositions() {
         Position a1 = new Position(0, 0);
         assertThrows(NullPointerException.class, () -> new Move(null, a1));

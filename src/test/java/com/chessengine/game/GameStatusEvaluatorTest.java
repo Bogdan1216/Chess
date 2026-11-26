@@ -1,5 +1,7 @@
 package com.chessengine.game;
 
+import com.chessengine.engine.model.Move;
+import com.chessengine.engine.model.PieceType;
 import org.junit.jupiter.api.Test;
 
 import static com.chessengine.ChessPositions.*;
@@ -11,11 +13,13 @@ class GameStatusEvaluatorTest {
     private final MoveExecutor executor = new MoveExecutor();
 
     @Test
-    void promotionOnlyEscapeDoesNotReportFalseStalemateButExecutionRemainsUnsupported() {
+    void promotionOnlyEscapeCanNowBePlayedWithoutFalseStalemate() {
         GameState state = new GameState(board("wKa1", "bKc3", "bQb3", "wPh7"), WHITE);
         assertEquals(GameStatus.IN_PROGRESS, evaluator.evaluate(state));
-        assertThrows(UnsupportedOperationException.class,
-                () -> executor.applyMove(state, move("h7", "h8")));
+        GameState promoted = executor.applyMove(state, new Move(
+                square("h7"), square("h8"), PieceType.QUEEN));
+        assertEquals(PieceType.QUEEN,
+                promoted.board().pieceAt(square("h8")).orElseThrow().type());
         assertEquals(GameStatus.IN_PROGRESS, evaluator.evaluate(state));
     }
 

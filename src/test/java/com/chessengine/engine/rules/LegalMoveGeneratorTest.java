@@ -103,14 +103,15 @@ class LegalMoveGeneratorTest {
     }
 
     @Test
-    void castlingAndEnPassantAreStillAbsentButPromotionCandidatesRemainExplicit() {
+    void boardOnlyQueriesCannotInferSpecialRightsAndPromotionsRequireChoice() {
         List<Move> moves = generator.generateMoves(board("wKe1", "wRa1", "wRh1", "bKe8"), WHITE);
         assertFalse(moves.contains(move("e1", "g1")));
         assertFalse(moves.contains(move("e1", "c1")));
         moves = generator.generateMoves(board("wKe1", "bKe8", "wPe5", "bPd5"), WHITE);
         assertFalse(moves.contains(move("e5", "d6")));
         moves = generator.generateMoves(board("wKe1", "bKe8", "wPa7"), WHITE);
-        assertTrue(moves.contains(move("a7", "a8")));
+        assertFalse(moves.contains(move("a7", "a8")));
+        assertEquals(4, moves.stream().filter(move -> move.source().equals(square("a7"))).count());
     }
 
     @Test

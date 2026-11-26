@@ -170,13 +170,21 @@ class MoveGeneratorTest {
     }
 
     @Test
-    void pawnsRespectEdgesAndGenerateFinalRankDestinationsWithoutPromotionChoice() {
-        assertMoves(board("a7", PAWN, WHITE), "a7", "a8");
-        assertMoves(board("h2", PAWN, BLACK), "h2", "h1");
+    void pawnsRespectEdgesAndGenerateFourPromotionChoices() {
+        assertPromotionMoves(board("a7", PAWN, WHITE), "a7", "a8");
+        assertPromotionMoves(board("h2", PAWN, BLACK), "h2", "h1");
         assertMoves(board("a8", PAWN, WHITE), "a8", "");
         assertMoves(board("h1", PAWN, BLACK), "h1", "");
         assertMoves(board("a1", PAWN, WHITE), "a1", "a2");
         assertMoves(board("h8", PAWN, BLACK), "h8", "h7");
+    }
+
+    private void assertPromotionMoves(Board board, String source, String target) {
+        Position from = square(source);
+        Position to = square(target);
+        assertEquals(Set.of(new Move(from, to, QUEEN), new Move(from, to, ROOK),
+                new Move(from, to, BISHOP), new Move(from, to, KNIGHT)),
+                Set.copyOf(generator.generateMoves(board, from)));
     }
 
     @ParameterizedTest
