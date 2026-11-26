@@ -3,7 +3,7 @@
 A Java algorithms and object-oriented programming project building a chess engine
 from scratch. The engine supports ordinary legal moves, castling, en passant,
 explicit promotion choices, checkmate, stalemate, and the draw rules below.
-The JavaFX application currently opens only a welcome window.
+The JavaFX application supports local Human vs Human play on one computer.
 
 ## Technology
 
@@ -30,6 +30,31 @@ On macOS/Linux use `./gradlew`.
 Tests cover domain invariants, initial placement, movement and attacks, pins,
 king safety, Fool's Mate, stalemate, special moves, draw thresholds and claims,
 repetition identity, and preservation of earlier states.
+Toolkit-free UI-controller tests cover selection, highlights from the engine,
+move execution, promotion cancellation/choices, game-over behavior, draw claims,
+and New Game. The normal test suite does not require a graphical desktop.
+
+## Playing locally
+
+- White starts at the bottom. Click an active player's piece to see legal moves.
+  Gold marks the selection, dots mark empty destinations, and red borders mark
+  occupied capture destinations. Click a destination to play the move.
+- Click another friendly piece to change selection, or click the selected piece
+  again to cancel. Invalid destinations leave the position unchanged.
+- Castling uses the king's destination square; en passant uses the highlighted
+  empty destination. Both are executed through the existing engine.
+- Promotion opens a chooser with Queen, Rook, Bishop, and Knight. No choice is
+  applied automatically. Cancel or closing the dialog preserves the position.
+- Status below the board shows the active player, check, or terminal result.
+  When a current-position draw claim is available, use the Claim Draw menu and
+  choose its reason. Claims are never submitted automatically.
+- After game over the board stops accepting moves. New Game resets the position,
+  turn, selection, highlights, and claims without restarting the application.
+
+The board remains square as the window resizes. Windows uses Segoe UI Symbol
+chess glyphs, with ivory white pieces and dark black pieces; rendered snapshots
+were inspected at normal, small, and wide window sizes. Each square also exposes
+its coordinate, occupant, selection, and legal-destination state to accessibility.
 
 ## Architecture and API
 
@@ -52,7 +77,12 @@ All packages are under `com.chessengine`:
   an accepted draw claim, if any. `MoveExecutor` validates gameplay moves and
   creates new states. `GameStatusEvaluator` derives status and winner.
   `DrawClaimService` validates and accepts claims.
-- `ui`: JavaFX bootstrap. Engine and game logic have no JavaFX dependencies.
+- `ui`: `ChessApplication` is the bootstrap; `ChessBoardView` renders the board;
+  `ChessGameView` owns desktop controls and the promotion dialog. The toolkit-free
+  `ChessGameController` owns selection and the current immutable `GameState`,
+  delegating legal moves, execution, and outcomes to the engine. A small local
+  `chess.css` stylesheet defines colors and highlights. Engine and game logic
+  have no JavaFX dependencies.
 
 `GameState.initial()` starts with White to move and all castling rights. Custom
 `new GameState(board, color)` starts a fresh repetition record with no castling
@@ -108,9 +138,23 @@ are not detected. Two knights and opposite-colored minor pieces are not broadly
 classified as draws. This is not a claim of exhaustive dead-position detection.
 Tournament procedures involving clocks, arbiters, touch-move, draw offers, and
 penalties for invalid claims are outside this engine API.
+The UI currently exposes current-position claims; announced-move claims remain
+available through the engine API described above.
+
+## GUI verification
+
+The application was launched with the Windows wrapper. A temporary JavaFX smoke
+check exercised the actual board controls and promotion dialog: initial layout,
+selection changes, moves/captures, turns, checkmate and disabled board, castling,
+en passant, all four promotions and cancellation, draw claims, and New Game.
+It passed 32 checks. JavaFX-rendered snapshots verified glyph appearance,
+highlights, result messages, the promotion dialog, and multiple window sizes.
+The smoke check and snapshots are temporary build artifacts, not required by
+normal builds. Native desktop screenshot capture timed out; manual mouse
+hit-testing and a complete manual play-through still need verification.
 
 ## Milestones
 
 - **V1:** Human vs Human chess with a playable JavaFX board and interaction.
-  Core gameplay and the documented draw rules are implemented; the UI is pending.
+  Core gameplay, the documented draw rules, and the local click-to-move UI are implemented.
 - **V2:** Human vs AI using Minimax and Alpha-Beta Pruning.
