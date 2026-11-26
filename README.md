@@ -1,8 +1,9 @@
 # Chess
 
 A chess engine built from scratch as a Java algorithms and object-oriented
-programming project. The current application opens a JavaFX welcome window;
-no chess logic is implemented yet.
+programming project. The application opens a JavaFX welcome window. The engine
+now provides immutable piece and position values and a read-only standard
+starting board. Movement rules and gameplay are not implemented yet.
 
 ## Technology
 
@@ -26,31 +27,29 @@ The first invocation requires internet access to download Gradle and dependencie
 Running requires a graphical desktop. Close the Chess window to exit the
 application and finish the run task. On macOS/Linux use `./gradlew`.
 
-JUnit Platform and Jupiter are configured. There are no permanent unit tests:
-the bootstrap only initializes JavaFX UI and has no independent unit-testable
-behavior. With no test sources, `test` reports `NO-SOURCE`. Add behavior tests
-as domain logic is introduced.
+JUnit Jupiter tests cover domain invariants, value equality, the complete
+starting position, piece counts, empty squares, and read-only board lookup.
 
 ## Architecture
 
-`com.chessengine` is the base package. The only current class,
-`ui.ChessApplication`, handles application launch and window initialization.
-Future responsibilities are:
+`com.chessengine` is the base package:
 
-- `engine.model`: chess domain objects
-- `engine.board`: board representation
-- `engine.rules`: legal moves and chess rules
-- `game`: game state and turn management
-- `ui`: JavaFX interface
+- `engine.model`: immutable `Piece` and `Position` records, `PieceType` and
+  `PieceColor` enums
+- `engine.board`: `Board.initialPosition()` creates a standard board;
+  `pieceAt(Position)` returns an `Optional<Piece>` (empty for an unoccupied square)
+- `ui`: `ChessApplication` handles application launch and window initialization
+- Planned `engine.rules`: legal moves and chess rules
+- Planned `game`: game state and turn management
 
-Create these packages when needed. The future engine must remain independent of
-JavaFX; JavaFX imports belong in `ui`.
+Coordinates use `a1 = (0, 0)` and `h8 = (7, 7)`, with white on ranks 0 and 1.
+Positions outside 0 through 7 and null piece attributes are rejected. Board
+storage is private, allocated per board, and never exposed; there is no mutation
+API. Returned pieces are immutable. The engine has no JavaFX imports; JavaFX
+imports belong in `ui`. Create planned packages when needed.
 
 ## Milestones
 
 - **V1:** Complete Human vs Human chess, including board, pieces, legal moves,
   rules, turn management, and a playable desktop interface.
 - **V2:** Human vs AI using Minimax and Alpha-Beta Pruning.
-
-Setup verification used a temporary Jupiter test to confirm discovery and Java 21
-execution; it passed and was removed afterward.
