@@ -5,6 +5,7 @@ import com.chessengine.engine.model.PieceColor;
 import com.chessengine.engine.model.PieceType;
 import com.chessengine.engine.model.Position;
 
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -13,6 +14,18 @@ public final class Board {
     private final Piece[][] squares = new Piece[8][8];
 
     private Board() {
+    }
+
+    /** Copies placements into a new board; absent positions are empty. */
+    public static Board fromPieces(Map<Position, Piece> pieces) {
+        Objects.requireNonNull(pieces, "pieces must not be null");
+        Board board = new Board();
+        pieces.forEach((position, piece) -> {
+            Objects.requireNonNull(position, "position must not be null");
+            Objects.requireNonNull(piece, "piece must not be null");
+            board.squares[position.file()][position.rank()] = piece;
+        });
+        return board;
     }
 
     public static Board initialPosition() {

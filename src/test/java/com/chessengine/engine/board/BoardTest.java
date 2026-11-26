@@ -6,12 +6,42 @@ import com.chessengine.engine.model.PieceType;
 import com.chessengine.engine.model.Position;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BoardTest {
+    @Test
+    void customBoardCopiesPlacementsAndLeavesOtherSquaresEmpty() {
+        Position a1 = new Position(0, 0);
+        Piece rook = new Piece(PieceType.ROOK, PieceColor.WHITE);
+        Map<Position, Piece> placements = new HashMap<>();
+        placements.put(a1, rook);
+        Board first = Board.fromPieces(placements);
+        Board second = Board.fromPieces(placements);
+        placements.clear();
+        placements.put(a1, new Piece(PieceType.QUEEN, PieceColor.BLACK));
+
+        assertEquals(rook, first.pieceAt(a1).orElseThrow());
+        assertEquals(rook, second.pieceAt(a1).orElseThrow());
+        assertTrue(first.pieceAt(new Position(1, 0)).isEmpty());
+        assertTrue(Board.fromPieces(Map.of()).pieceAt(a1).isEmpty());
+    }
+
+    @Test
+    void customBoardRejectsNullPlacementsKeysAndValues() {
+        assertThrows(NullPointerException.class, () -> Board.fromPieces(null));
+        Map<Position, Piece> placements = new HashMap<>();
+        placements.put(null, new Piece(PieceType.ROOK, PieceColor.WHITE));
+        assertThrows(NullPointerException.class, () -> Board.fromPieces(placements));
+        placements.clear();
+        placements.put(new Position(0, 0), null);
+        assertThrows(NullPointerException.class, () -> Board.fromPieces(placements));
+    }
+
     @Test
     void startsWith32Pieces16PerPlayerAndTwoKings() {
         Board board = Board.initialPosition();
