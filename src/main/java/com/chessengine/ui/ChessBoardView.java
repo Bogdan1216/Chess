@@ -63,7 +63,7 @@ public final class ChessBoardView extends Region {
     }
 
     public void render(GameState state, Optional<Position> selected, Set<Position> legalDestinations,
-                       boolean finished) {
+                       boolean interactionDisabled) {
         for (int file = 0; file < BOARD_SIZE; file++) {
             for (int rank = 0; rank < BOARD_SIZE; rank++) {
                 Position position = new Position(file, rank);
@@ -80,7 +80,7 @@ public final class ChessBoardView extends Region {
                 square.pseudoClassStateChanged(SELECTED, isSelected);
                 square.pseudoClassStateChanged(CAPTURE, destination && piece != null);
                 destinations[file][rank].setVisible(destination && piece == null);
-                square.setDisable(finished);
+                square.setDisable(interactionDisabled);
                 String name = "" + (char) ('a' + file) + (rank + 1);
                 square.setAccessibleText(name + (piece == null ? ", empty" : ", " + piece.color() + " " + piece.type())
                         + (isSelected ? ", selected" : "") + (destination ? ", legal destination" : ""));

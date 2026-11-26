@@ -11,11 +11,12 @@ public class ChessApplication extends Application {
     private static final int INITIAL_HEIGHT = 840;
     private static final int MINIMUM_WIDTH = 520;
     private static final int MINIMUM_HEIGHT = 620;
+    private ChessGameView gameView;
 
     @Override
     public void start(Stage stage) {
-        ChessGameView root = new ChessGameView();
-        Scene scene = new Scene(root, INITIAL_WIDTH, INITIAL_HEIGHT);
+        gameView = new ChessGameView();
+        Scene scene = new Scene(gameView, INITIAL_WIDTH, INITIAL_HEIGHT);
         scene.getStylesheets().add(Objects.requireNonNull(
                 ChessApplication.class.getResource("chess.css"), "Missing chess.css").toExternalForm());
         stage.setTitle("Chess");
@@ -23,6 +24,13 @@ public class ChessApplication extends Application {
         stage.setMinHeight(MINIMUM_HEIGHT);
         stage.setScene(scene);
         stage.show();
+    }
+
+    @Override
+    public void stop() {
+        if (gameView != null) {
+            gameView.close();
+        }
     }
 
     public static void main(String[] args) {

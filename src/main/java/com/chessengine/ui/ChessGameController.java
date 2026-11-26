@@ -26,17 +26,124 @@ public final class ChessGameController {
     private GameState state;
     private Position selected;
     private List<Move> pendingPromotions = List.of();
+    private GameMode mode = GameMode.HUMAN_VS_HUMAN;
+    private PieceColor humanColor = PieceColor.WHITE;
+    private Difficulty difficulty = Difficulty.EASY;
+    private long session;
+    private AiTurnRequest pendingAiTurn;
+    private String aiError;
+    private boolean closed;
+
+    record AiTurnRequest(long session, GameState snapshot, int depth) {
+    }
 
     public ChessGameController() {
         this(GameState.initial());
     }
 
     ChessGameController(GameState state) {
+        this(state, GameMode.HUMAN_VS_HUMAN, PieceColor.WHITE, Difficulty.EASY);
+    }
+
+    ChessGameController(GameState state, GameMode mode, PieceColor humanColor, Difficulty difficulty) {
         this.state = Objects.requireNonNull(state, "state must not be null");
+        this.mode = Objects.requireNonNull(mode, "mode must not be null");
+        this.humanColor = Objects.requireNonNull(humanColor, "humanColor must not be null");
+        this.difficulty = Objects.requireNonNull(difficulty, "difficulty must not be null");
     }
 
     public GameState state() {
         return state;
+    }
+
+    public GameMode mode() {
+        return mode;
+    }
+
+    public PieceColor humanColor() {
+        return humanColor;
+    }
+
+    public Difficulty difficulty() {
+        return difficulty;
+    }
+
+    /** Any changed setting starts a fresh game, including difficulty changes. */
+    public void configure(GameMode mode, PieceColor humanColor, Difficulty difficulty) {
+        Objects.requireNonNull(mode, "mode must not be null");
+        Objects.requireNonNull(humanColor, "humanColor must not be null");
+        Objects.requireNonNull(difficulty, "difficulty must not be null");
+        if (this.mode != mode || this.humanColor != humanColor || this.difficulty != difficulty) {
+            this.mode = mode;
+            this.humanColor = humanColor;
+            this.difficulty = difficulty;
+            newGame();
+        }
+    }
+
+    public boolean humanInputAllowed() {
+        return !closed && aiError == null && pendingAiTurn == null && !status().isFinished()
+                && (mode == GameMode.HUMAN_VS_HUMAN || state.activePlayer() == humanColor);
+    }
+
+    public boolean aiThinking() {
+        return pendingAiTurn != null;
+    }
+
+    public Optional<String> aiError() {
+        return Optional.ofNullable(aiError);
+    }
+
+    Optional<AiTurnRequest> beginAiTurn() {
+        if (closed || aiError != null || pendingAiTurn != null || mode != GameMode.HUMAN_VS_AI
+                || state.activePlayer() == humanColor || status().isFinished()) {
+            return Optional.empty();
+        }
+        clearSelection();
+        pendingAiTurn = new AiTurnRequest(session, state, difficulty.depth());
+        return Optional.of(pendingAiTurn);
+    }
+
+    boolean isCurrent(AiTurnRequest request) {
+        return !closed && pendingAiTurn == request && session == request.session()
+                && state == request.snapshot();
+    }
+
+    boolean completeAiTurn(AiTurnRequest request, Optional<Move> move, RuntimeException failure) {
+        if (!isCurrent(request)) {
+            return false;
+        }
+        pendingAiTurn = null;
+        if (failure != null) {
+            failAiTurn(request, failure);
+            return true;
+        }
+        if (move == null || move.isEmpty()) {
+            failAiTurn(request, new IllegalStateException("AI returned no move for an ongoing position"));
+            return true;
+        }
+        try {
+            // Revalidate through the normal engine entry point; never substitute a fallback move.
+            state = executor.applyMove(state, move.orElseThrow());
+            clearSelection();
+        } catch (IllegalArgumentException | IllegalStateException error) {
+            failAiTurn(request, error);
+        }
+        return true;
+    }
+
+    private void failAiTurn(AiTurnRequest request, RuntimeException error) {
+        aiError = "The AI could not complete its turn. Start a new game to continue.";
+        System.getLogger(ChessGameController.class.getName()).log(System.Logger.Level.ERROR,
+                "AI turn failed: session=" + request.session() + ", player="
+                        + request.snapshot().activePlayer() + ", depth=" + request.depth(), error);
+    }
+
+    void close() {
+        closed = true;
+        session++;
+        pendingAiTurn = null;
+        clearSelection();
     }
 
     public Optional<Position> selectedSquare() {
@@ -44,7 +151,7 @@ public final class ChessGameController {
     }
 
     public List<Move> selectedMoves() {
-        if (selected == null || status().isFinished()) {
+        if (selected == null || !humanInputAllowed()) {
             return List.of();
         }
         return moveGenerator.generateMoves(state.board(), state.activePlayer(),
@@ -54,7 +161,7 @@ public final class ChessGameController {
 
     public void clickSquare(Position square) {
         Objects.requireNonNull(square, "square must not be null");
-        if (status().isFinished() || !pendingPromotions.isEmpty()) {
+        if (!humanInputAllowed() || !pendingPromotions.isEmpty()) {
             return;
         }
         if (square.equals(selected)) {
@@ -92,15 +199,24 @@ public final class ChessGameController {
     }
 
     public Set<DrawClaim> availableDrawClaims() {
-        return evaluator.availableDrawClaims(state);
+        return humanInputAllowed() ? evaluator.availableDrawClaims(state) : Set.of();
     }
 
     public void claimDraw(DrawClaim claim) {
+        if (!humanInputAllowed()) {
+            throw new IllegalStateException("Draw claims require an active human turn");
+        }
         state = drawClaims.claimDraw(state, claim);
         clearSelection();
     }
 
     public void newGame() {
+        if (closed) {
+            throw new IllegalStateException("Game controller is closed");
+        }
+        session++;
+        pendingAiTurn = null;
+        aiError = null;
         state = GameState.initial();
         clearSelection();
     }
@@ -110,7 +226,7 @@ public final class ChessGameController {
     }
 
     public String statusText() {
-        return switch (status()) {
+        String text = switch (status()) {
             case IN_PROGRESS -> playerName(state.activePlayer()) + " to move";
             case CHECK -> playerName(state.activePlayer()) + " is in check";
             case CHECKMATE -> "Checkmate — " + playerName(evaluator.winner(state).orElseThrow()) + " wins";
@@ -121,6 +237,7 @@ public final class ChessGameController {
             case DRAW_FIFTY_MOVE_CLAIM -> "Draw — Fifty-move rule claimed";
             case DRAW_THREEFOLD_REPETITION_CLAIM -> "Draw — Threefold repetition claimed";
         };
+        return aiThinking() ? text + " — AI thinking…" : text;
     }
 
     private String playerName(PieceColor color) {
