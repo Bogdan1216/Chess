@@ -1,0 +1,30 @@
+.game-view {
+    -fx-background-color: #f5f3ed;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+}
+.title { -fx-font-size: 28px; -fx-font-weight: bold; -fx-text-fill: #253c34; }
+.subtitle { -fx-font-size: 11px; -fx-text-fill: #63766b; }
+.status { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #253c34; }
+.instructions { -fx-font-size: 12px; -fx-text-fill: #53645b; }
+.coordinate { -fx-alignment: center; -fx-text-fill: #53645b; -fx-font-size: 12px; }
+.button, .menu-button { -fx-cursor: hand; -fx-padding: 9px 15px; }
+.square {
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 3px;
+}
+.light-square { -fx-background-color: #e9e5d6; }
+.dark-square { -fx-background-color: #789080; }
+.square:hover { -fx-border-color: #486856; }
+.square:focused { -fx-border-color: #315d88; -fx-border-style: segments(4, 3); }
+.square:selected { -fx-background-color: #e2c36e; -fx-border-color: #8a6924; }
+.square:capture { -fx-border-color: #a63e38; -fx-border-width: 4px; }
+.square:disabled { -fx-opacity: 1; }
+.piece { -fx-stroke-width: 0.8px; }
+.white-piece { -fx-fill: #fffdf4; -fx-stroke: #25342e; }
+.black-piece { -fx-fill: #25342e; -fx-stroke: #17231e; }
+.destination-dot { -fx-fill: #254c3b99; }

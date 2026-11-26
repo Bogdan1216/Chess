@@ -2,17 +2,26 @@ package com.chessengine.ui;
 
 import javafx.application.Application;
 import javafx.scene.Scene;
-import javafx.scene.control.Label;
-import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 
+import java.util.Objects;
+
 public class ChessApplication extends Application {
+    private static final int INITIAL_WIDTH = 760;
+    private static final int INITIAL_HEIGHT = 840;
+    private static final int MINIMUM_WIDTH = 520;
+    private static final int MINIMUM_HEIGHT = 620;
 
     @Override
     public void start(Stage stage) {
-        StackPane root = new StackPane(new Label("Welcome to Chess!"));
+        ChessGameView root = new ChessGameView();
+        Scene scene = new Scene(root, INITIAL_WIDTH, INITIAL_HEIGHT);
+        scene.getStylesheets().add(Objects.requireNonNull(
+                ChessApplication.class.getResource("chess.css"), "Missing chess.css").toExternalForm());
         stage.setTitle("Chess");
-        stage.setScene(new Scene(root, 640, 480));
+        stage.setMinWidth(MINIMUM_WIDTH);
+        stage.setMinHeight(MINIMUM_HEIGHT);
+        stage.setScene(scene);
         stage.show();
     }
 
