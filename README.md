@@ -99,10 +99,25 @@ All packages are under `com.chessengine`:
   sorting or random tie-breaking. Only board moves are explored: claimable draws
   do not terminate search, and the AI never submits a draw claim. Accepted claims
   and automatic draws still end search through the existing status evaluator.
-  Search has no pruning, caching, move ordering, concurrency, or time limit;
-  use small depths (tests use 1–3 plies). Cost grows exponentially with depth.
-  Human vs AI UI integration remains unimplemented. CHESS-09 may add Alpha-Beta
-  Pruning while preserving these scoring, draw-policy, and tie-breaking contracts.
+  `search(state, depth)` retains plain Minimax as the reference;
+  `searchWithAlphaBeta(state, depth)` enables Alpha-Beta cutoffs when alpha reaches
+  beta. Both return an immutable `SearchResult` containing the best move, exact
+  root score, and evaluated-leaf count. Terminal roots count as one evaluated leaf;
+  other leaves are non-terminal positions at the depth cutoff. Pruned branches
+  are not counted. Counts exclude internal rule-validation and status work.
+  Statistics belong to the returned result and never accumulate across searches.
+  The two modes share traversal and scoring; plain mode disables cutoffs. Full
+  root bounds and strict improvement preserve the first tied move even when a
+  later child's returned value is only a cutoff bound, not its exact score.
+  A deterministic test position (White: king a1, pawn a2; Black: king h8, pawn h7;
+  White to move) at depth 3 evaluates 92 leaves with Minimax and 26 with Alpha-Beta,
+  with the same best move and score. This measures pruning, not a fixed speedup.
+  There is no caching, move ordering, concurrency, or time limit; use small depths
+  (tests use 1–3 plies plus one three-piece depth-four mate fixture). Worst-case
+  cost still grows exponentially with depth, and
+  pruning effectiveness depends on position and move order. Human vs AI UI
+  integration remains unimplemented; CHESS-10 must preserve the scoring, tie,
+  draw-policy, and immutable-state contracts when integrating search.
 
 `GameState.initial()` starts with White to move and all castling rights. Custom
 `new GameState(board, color)` starts a fresh repetition record with no castling
