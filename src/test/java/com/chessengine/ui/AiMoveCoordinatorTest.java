@@ -1,6 +1,8 @@
 package com.chessengine.ui;
 
+import com.chessengine.ai.MinimaxSearch;
 import com.chessengine.engine.model.Move;
+import com.chessengine.engine.model.PieceColor;
 import com.chessengine.engine.rules.LegalMoveGenerator;
 import com.chessengine.game.GameState;
 import com.chessengine.game.GameStatus;
@@ -29,6 +31,78 @@ import static com.chessengine.engine.model.PieceColor.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AiMoveCoordinatorTest {
+    @ParameterizedTest
+    @CsvSource({"WHITE,EASY", "WHITE,MEDIUM", "WHITE,HARD",
+            "BLACK,EASY", "BLACK,MEDIUM", "BLACK,HARD"})
+    void realSearchAndHumanMovesStaySynchronizedAcrossSeveralTurns(PieceColor humanColor, Difficulty difficulty) {
+        GameState initial = new GameState(board("wKa1", "wPa2", "bKh8", "bPh7"), WHITE);
+        var initialKey = initial.positionKey();
+        var initialHistory = initial.repetitions();
+        ChessGameController controller = new ChessGameController(initial, GameMode.HUMAN_VS_AI,
+                humanColor, difficulty);
+        MinimaxSearch search = new MinimaxSearch();
+        try (Rig rig = new Rig(controller, (state, depth) -> {
+            Move chosen = search.searchWithAlphaBeta(state, depth).bestMove().orElseThrow();
+            assertNotEquals(humanColor, state.activePlayer());
+            assertTrue(new LegalMoveGenerator().generateMoves(state.board(), state.activePlayer(),
+                    state.castlingRights(), state.enPassantTarget()).contains(chosen));
+            return Optional.of(chosen);
+        })) {
+            for (int ply = 0; ply < 6; ply++) {
+                assertFalse(controller.status().isFinished());
+                GameState before = controller.state();
+                if (before.activePlayer() == humanColor) {
+                    assertTrue(controller.humanInputAllowed());
+                    Move move = firstLegalMove(before, 1).orElseThrow();
+                    controller.clickSquare(move.source());
+                    controller.clickSquare(move.destination());
+                } else {
+                    rig.coordinator.requestMove();
+                    assertFalse(controller.humanInputAllowed());
+                    rig.finishOne();
+                }
+                assertNotSame(before, controller.state());
+                assertNotEquals(before.activePlayer(), controller.state().activePlayer());
+                assertTrue(controller.aiError().isEmpty());
+                assertFalse(controller.aiThinking());
+            }
+            assertEquals(List.of(difficulty.depth(), difficulty.depth(), difficulty.depth()), rig.depths);
+            assertEquals(initialKey, initial.positionKey());
+            assertEquals(initialHistory, initial.repetitions());
+        }
+    }
+
+    @Test
+    void closingDuringNonInterruptibleSearchSuppressesDispatchAndReleasesWorker() throws Exception {
+        ChessGameController controller = aiWhiteController(GameState.initial());
+        GameState before = controller.state();
+        CountDownLatch started = new CountDownLatch(1);
+        CompletableFuture<Void> releaseSearch = new CompletableFuture<>();
+        Queue<Runnable> completions = new ConcurrentLinkedQueue<>();
+        var worker = Executors.newSingleThreadExecutor();
+        try (AiMoveCoordinator coordinator = new AiMoveCoordinator(controller, worker, completions::add,
+                (state, depth) -> {
+                    started.countDown();
+                    releaseSearch.join();
+                    return firstLegalMove(state, depth);
+                }, () -> { })) {
+            coordinator.requestMove();
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            coordinator.close();
+            assertTrue(worker.isShutdown());
+            assertFalse(controller.humanInputAllowed());
+            releaseSearch.complete(null);
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+            assertTrue(completions.isEmpty());
+            assertSame(before, controller.state());
+            assertFalse(controller.aiThinking());
+        } finally {
+            releaseSearch.complete(null);
+            worker.shutdownNow();
+            assertTrue(worker.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
     @Test
     void humanVsHumanNeverRequestsAiForEitherPlayer() {
         ChessGameController controller = new ChessGameController();

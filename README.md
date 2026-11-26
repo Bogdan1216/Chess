@@ -261,6 +261,48 @@ interaction, responsiveness under search, resets during search, and the full
 Human vs Human/AI gameplay checklist still require human verification. Earlier
 rendered-control checks above predate this integration.
 
+### CHESS-11 release review
+
+**NOT READY FOR RELEASE:** critical manual gameplay and responsiveness checks
+remain unverified. Automated checks passed; they do not replace desktop sign-off.
+
+- Windows `clean build --warning-mode all` and `test` passed: **274 tests**,
+  zero failures, errors, or skipped cases. Seven added cases exercise six plies
+  with real Alpha-Beta for both human colors at every difficulty, and shutdown
+  during a deliberately non-interruptible search. Existing evaluation, mate
+  distance, draw, special-move, immutability, and stale-result tests were reused.
+- Measured again from test output: with White king a1/pawn a2 and Black king
+  h8/pawn h7 at depth 3, plain Minimax evaluates **92 leaves**, Alpha-Beta **26**.
+  Both return the same score and move. The counts are also 92/26 for Black to
+  move; comparison tests verify agreement and deterministic tie-breaking.
+- Review found no confirmed production defect requiring a change. No production
+  code or dependencies were modified. Search remains independent of JavaFX;
+  immutable snapshots cross the worker boundary and accepted results go through
+  engine validation on the owner thread. Cancellation remains best effort as
+  documented above.
+- `run --warning-mode all` launched the Chess window. Accessibility confirmed
+  the initial Human vs Human position and keyboard selection of Human vs AI
+  with White to move. Screenshot capture timed out twice; attempting a square
+  click failed with `coordinate input geometry is unavailable`. This is a
+  partial desktop check, not a successful manual gameplay pass. Window closure
+  succeeded and the run task exited successfully; closure during active search
+  was not verified through the desktop.
+- Release blockers: manually complete moves in both modes and human colors,
+  all difficulties, responsiveness and rejected board input during search,
+  New Game/settings changes during search with no stale moves, special moves,
+  checkmate/draw messages, New Game after termination, and close during active
+  AI computation. Automated concurrency evidence covers the underlying lifecycle
+  but does not establish these desktop interactions.
+- Build warning: the JavaFX run task uses `Task.extensions` during execution,
+  deprecated for Gradle 10. The current wrapper succeeds; this is a future build
+  compatibility concern, not a test failure. Git also reports normal LF-to-CRLF
+  conversion for the edited test source.
+
+Known scope limits remain material-only evaluation, no search time limit or
+cooperative interruption, conservative dead-position detection, AI declining
+optional draw claims, and announced-move claims available only through the API.
+Leave the branch for human review; no push or merge is part of this task.
+
 ## Milestones
 
 - **V1:** Human vs Human chess with a playable JavaFX board and interaction.
