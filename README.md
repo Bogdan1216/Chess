@@ -153,6 +153,35 @@ The smoke check and snapshots are temporary build artifacts, not required by
 normal builds. Native desktop screenshot capture timed out; manual mouse
 hit-testing and a complete manual play-through still need verification.
 
+### CHESS-06 verification
+
+The final engine/controller suite passes 179 JUnit cases. Eight additional
+gameplay scenarios cover an opening with exchanges, Scholar's Mate, both players
+castling kingside and queenside from the initial position, a real en passant
+sequence, both players reaching capture underpromotion, a transition into
+stalemate, and discovered check. They also verify deterministic transitions and
+preservation of earlier positions and metadata. Existing tests retain coverage
+of Fool's Mate, special-move restrictions, draw rules, and UI-controller reset.
+
+Windows `clean build` and `test` both passed. `run` launched the Chess window.
+Code review found no confirmed production defect requiring a fix: board storage
+and repetition maps remain encapsulated, dependencies remain minimal, engine
+packages have no JavaFX imports, and simulation does not call public execution.
+No gameplay code was changed for this verification task.
+
+The native desktop capture attempt failed with `FrameArrived timed out`; the
+retry was stopped by the user with Escape. No further desktop inputs or GUI
+checks were performed afterward. CHESS-05's rendered-control checks above are
+previous evidence, not a completed CHESS-06 manual verification pass.
+
+**Release recommendation: not ready for final V1 sign-off until the manual GUI
+checklist is completed.** Confirm mouse selection/cancellation, illegal clicks,
+highlights clearing, resizing, moves/captures, both mates, castling, en passant,
+promotion choices/cancellation, stalemate and automatic draw messages, draw
+claims, and New Game after a terminal result. The existing conservative
+dead-position detector and engine-only announced-move claims remain documented
+limitations; neither was expanded during verification.
+
 ## Milestones
 
 - **V1:** Human vs Human chess with a playable JavaFX board and interaction.
